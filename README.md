@@ -87,7 +87,7 @@ All dataset routes require a valid bearer token and verify dataset ownership.
 This is a practical MVP, not a hardened multi-tenant production service. Before public deployment:
 1. Set a long random `SECRET_KEY` through the environment. 
 ```bash
-(python -c "import secrets; print(secrets.token_urlsafe(64))")
+python -c "import secrets; print(secrets.token_urlsafe(64))"
 ```
 2. Use PostgreSQL, migrations, HTTPS, secure cookie/token strategy, rate limiting, and email verification/password reset.
 3. Store files in private object storage, scan uploads, and enforce quotas and retention policies.
