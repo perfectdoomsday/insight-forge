@@ -338,7 +338,10 @@ async def upload_dataset(
             df,
             folder / "charts",
         )
-
+        for chart in charts:
+            chart["url"] = (
+                f"/api/datasets/{dataset_id}/charts/{chart['name']}"
+            )
         pdf_path = folder / "report.pdf"
 
         generate_pdf(

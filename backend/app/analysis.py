@@ -150,78 +150,200 @@ def build_profile(df: pd.DataFrame) -> dict:
         "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
     }
 
+
 def make_charts(df: pd.DataFrame, output_dir: str | Path) -> list[dict]:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+
     chart_meta = []
+
     def save(fig, name, title, description):
         path = out / f"{name}.png"
+
         fig.tight_layout()
-        fig.savefig(path, dpi=130, bbox_inches="tight", facecolor="white")
+        fig.savefig(
+            path,
+            dpi=130,
+            bbox_inches="tight",
+            facecolor="white",
+        )
         plt.close(fig)
-        chart_meta.append({"name": name, "title": title, "description": description, "filename": path.name})
+
+        chart_meta.append({
+            "name": name,
+            "title": title,
+            "description": description,
+            "filename": path.name,
+            "url": f"/api/datasets/CHART_DATASET_ID/charts/{name}",
+        })
 
     # Missingness overview
     miss = df.isna().sum().sort_values(ascending=False)
     miss = miss[miss > 0].head(20)
+
     if len(miss):
         fig, ax = plt.subplots(figsize=(9, 4.5))
-        miss.sort_values().plot(kind="barh", ax=ax, color="#315c70")
-        ax.set_title("Missing values by column"); ax.set_xlabel("Missing cells"); ax.set_ylabel("")
-        save(fig, "missingness", "Missing values by column", "Columns with the most missing values.")
+        miss.sort_values().plot(
+            kind="barh",
+            ax=ax,
+            color="#315c70",
+        )
+        ax.set_title("Missing values by column")
+        ax.set_xlabel("Missing cells")
+        ax.set_ylabel("")
 
+        save(
+            fig,
+            "missingness",
+            "Missing values by column",
+            "Columns with the most missing values.",
+        )
+
+    # Numerical distributions
     numeric = df.select_dtypes(include=np.number)
+
     for col in list(numeric.columns)[:4]:
-        s = numeric[col].replace([np.inf, -np.inf], np.nan).dropna()
+        s = numeric[col].replace(
+            [np.inf, -np.inf],
+            np.nan,
+        ).dropna()
+
         if len(s) == 0:
             continue
+
         fig, ax = plt.subplots(figsize=(7.5, 4.2))
-        sns.histplot(s.sample(min(len(s), 20000), random_state=42), bins=30, kde=len(s) > 2, ax=ax, color="#315c70")
-        ax.set_title(f"Distribution: {str(col)[:70]}"); ax.set_xlabel(str(col)[:70]); ax.set_ylabel("Count")
-        save(fig, f"hist_{len(chart_meta)+1}", f"Distribution: {str(col)[:70]}", "Numerical distribution; inspect skew and extreme values.")
+
+        sns.histplot(
+            s.sample(min(len(s), 20000), random_state=42),
+            bins=30,
+            kde=len(s) > 2,
+            ax=ax,
+            color="#315c70",
+        )
+
+        ax.set_title(f"Distribution: {str(col)[:70]}")
+        ax.set_xlabel(str(col)[:70])
+        ax.set_ylabel("Count")
+
+        save(
+            fig,
+            f"hist_{len(chart_meta)+1}",
+            f"Distribution: {str(col)[:70]}",
+            "Numerical distribution; inspect skew and extreme values.",
+        )
 
     # Categorical bars
-    categorical = df.select_dtypes(include=["object", "category", "bool", "string"])
+    categorical = df.select_dtypes(
+        include=["object", "category", "bool", "string"]
+    )
+
     for col in list(categorical.columns)[:3]:
-        counts = categorical[col].astype("string").fillna("(missing)").value_counts().head(12)
+        counts = (
+            categorical[col]
+            .astype("string")
+            .fillna("(missing)")
+            .value_counts()
+            .head(12)
+        )
+
         if len(counts) == 0:
             continue
+
         fig, ax = plt.subplots(figsize=(8, 4.5))
-        counts.sort_values().plot(kind="barh", ax=ax, color="#b7833c")
-        ax.set_title(f"Top categories: {str(col)[:70]}"); ax.set_xlabel("Rows"); ax.set_ylabel("")
-        save(fig, f"bar_{len(chart_meta)+1}", f"Top categories: {str(col)[:70]}", "Most frequent values; remaining categories are not shown.")
+
+        counts.sort_values().plot(
+            kind="barh",
+            ax=ax,
+            color="#b7833c",
+        )
+
+        ax.set_title(f"Top categories: {str(col)[:70]}")
+        ax.set_xlabel("Rows")
+        ax.set_ylabel("")
+
+        save(
+            fig,
+            f"bar_{len(chart_meta)+1}",
+            f"Top categories: {str(col)[:70]}",
+            "Most frequent values; remaining categories are not shown.",
+        )
 
     # Correlation heatmap
     corr_cols = list(numeric.columns[:12])
+
     if len(corr_cols) >= 2:
         corr = numeric[corr_cols].corr()
+
         fig, ax = plt.subplots(figsize=(8, 6))
-        sns.heatmap(corr, cmap="vlag", center=0, vmin=-1, vmax=1, annot=len(corr_cols) <= 8, fmt=".2f", ax=ax)
+
+        sns.heatmap(
+            corr,
+            cmap="vlag",
+            center=0,
+            vmin=-1,
+            vmax=1,
+            annot=len(corr_cols) <= 8,
+            fmt=".2f",
+            ax=ax,
+        )
+
         ax.set_title("Numerical correlation matrix")
-        save(fig, "correlation", "Numerical correlation matrix", "Pearson correlations for up to 12 numerical columns; association is not causation.")
+
+        save(
+            fig,
+            "correlation",
+            "Numerical correlation matrix",
+            "Pearson correlations for up to 12 numerical columns; association is not causation.",
+        )
 
     # Box plot
     if len(numeric.columns):
         cols = []
+
         for c in numeric.columns:
-            vals = numeric[c].replace([np.inf, -np.inf], np.nan).dropna()
+            vals = numeric[c].replace(
+                [np.inf, -np.inf],
+                np.nan,
+            ).dropna()
+
             if len(vals):
                 cols.append(c)
+
             if len(cols) == 6:
                 break
+
         if cols:
             plot_df = df[cols].copy()
+
             for c in cols:
                 med = plot_df[c].median()
                 plot_df[c] = plot_df[c].fillna(med)
-            # normalize for visual comparison only; labels disclose this
+
             from sklearn.preprocessing import RobustScaler
-            scaled = pd.DataFrame(RobustScaler().fit_transform(plot_df), columns=[str(c)[:30] for c in cols])
+
+            scaled = pd.DataFrame(
+                RobustScaler().fit_transform(plot_df),
+                columns=[str(c)[:30] for c in cols],
+            )
+
             fig, ax = plt.subplots(figsize=(9, 4.5))
-            sns.boxplot(data=scaled, orient="h", ax=ax, color="#8aa6a3")
+
+            sns.boxplot(
+                data=scaled,
+                orient="h",
+                ax=ax,
+                color="#8aa6a3",
+            )
+
             ax.set_title("Robust-scaled box plots (visual comparison)")
             ax.set_xlabel("Median/IQR-scaled value")
-            save(fig, "boxplots", "Robust-scaled box plots", "Variables are scaled separately for visual comparison; not their original units.")
+
+            save(
+                fig,
+                "boxplots",
+                "Robust-scaled box plots",
+                "Variables are scaled separately for visual comparison; not their original units.",
+            )
 
     return chart_meta[:MAX_CHARTS]
 
